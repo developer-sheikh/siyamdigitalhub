@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SDH</title>
+    <title>Storefront</title>
     <style>
         :root {
             --primary-glow: #00ffff; /* Cyan */
@@ -151,7 +151,7 @@
         }
         .glowing-btn:hover { transform: scale(1.05); box-shadow: 0 0 20px var(--primary-glow), 0 0 40px var(--secondary-glow); }
         
-        .ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.7); transform: scale(0); animation: ripple-effect 0.6s linear; }
+        .ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.7); transform: scale(0); animation: ripple-effect 0.6s linear; pointer-events: none; }
         @keyframes ripple-effect { to { transform: scale(4); opacity: 0; } }
 
         /* --- Modals (Detail, Purchase, Auth) --- */
@@ -398,14 +398,14 @@
 
         // ========== PASTE YOUR FIREBASE CONFIG HERE ==========
         const firebaseConfig = {
-  apiKey: "AIzaSyDm60pTCcQNfjhsYtqx6BoJmWFh7ojmPY8",
-  authDomain: "siyam-digital-hub.firebaseapp.com",
-  databaseURL: "https://siyam-digital-hub-default-rtdb.firebaseio.com",
-  projectId: "siyam-digital-hub",
-  storageBucket: "siyam-digital-hub.firebasestorage.app",
-  messagingSenderId: "55588530377",
-  appId: "1:55588530377:web:e1d804e94512a7e1034518"
-};
+          apiKey: "AIzaSyDm60pTCcQNfjhsYtqx6BoJmWFh7ojmPY8",
+          authDomain: "siyam-digital-hub.firebaseapp.com",
+          databaseURL: "https://siyam-digital-hub-default-rtdb.firebaseio.com",
+          projectId: "siyam-digital-hub",
+          storageBucket: "siyam-digital-hub.firebasestorage.app",
+          messagingSenderId: "55588530377",
+          appId: "1:55588530377:web:e1d804e94512a7e1034518"
+        };
 
         // ========== END FIREBASE CONFIG SECTION ==========
 
@@ -469,9 +469,12 @@
         function fetchAllProducts() {
             onValue(ref(db, 'products'), snapshot => {
                 allProducts = snapshot.val() || {};
-                const currentView = viewContainer.firstChild?.id.replace('-view','');
-                if (currentView === 'products' || currentView === 'bookmarks') {
-                   renderProductGrid(currentView === 'bookmarks');
+                
+                if (document.getElementById('product-grid')) {
+                    const h2 = viewContainer.querySelector('h2');
+                    const isBookmarksView = h2 && h2.textContent.includes('Your Bookmarks');
+                    
+                    renderProductGrid(isBookmarksView);
                 }
             });
         }
@@ -623,7 +626,7 @@
 
             // Ripple effect
             document.body.addEventListener('mousedown', (e) => {
-                if (e.target.matches('.glowing-btn')) {
+                if (e.target.closest('.glowing-btn')) {
                     createRipple(e);
                 }
             });
@@ -634,36 +637,55 @@
             });
         }
 
+        // THIS IS THE CORRECTED FUNCTION
         function handleDynamicClicks(e) {
-            // View product detail
-            if (e.target.matches('.view-btn')) {
-                const productId = e.target.closest('.product-card').dataset.id;
+            // View product detail - CORRECTED
+            const viewButton = e.target.closest('.view-btn');
+            if (viewButton) {
+                const productId = viewButton.closest('.product-card').dataset.id;
                 showProductDetailModal(productId);
+                return; // Stop further checks
             }
-            // Close any modal
-            if (e.target.matches('.close-btn')) {
-                e.target.closest('.modal').remove();
+
+            // Close any modal - CORRECTED
+            const closeButton = e.target.closest('.close-btn');
+            if (closeButton) {
+                closeButton.closest('.modal').remove();
+                return;
             }
-            // Buy Now from detail modal
-            if(e.target.id === 'buy-now-btn') {
-                const productId = e.target.dataset.id;
+
+            // Buy Now from detail modal - CORRECTED
+            const buyNowButton = e.target.closest('#buy-now-btn');
+            if (buyNowButton) {
+                const productId = buyNowButton.dataset.id;
                 showPurchaseModal(productId);
+                return;
             }
-            // Bookmark from detail modal
-            if(e.target.id === 'bookmark-btn') {
-                const productId = e.target.dataset.id;
+
+            // Bookmark from detail modal - CORRECTED
+            const bookmarkButton = e.target.closest('#bookmark-btn');
+            if (bookmarkButton) {
+                const productId = bookmarkButton.dataset.id;
                 toggleBookmark(productId);
+                return;
             }
+            
             // Toggle between login/signup in auth modal
-            if(e.target.id === 'auth-toggle-link') {
+            const authToggleLink = e.target.closest('#auth-toggle-link');
+            if(authToggleLink) {
                 e.preventDefault();
                 toggleAuthForm();
             }
         }
 
+
         // --- Modals ---
         function showProductDetailModal(productId) {
             const product = allProducts[productId];
+            if (!product) {
+                console.error("Product not found for ID:", productId);
+                return;
+            }
             const modalInstance = document.getElementById('product-detail-modal-template').content.cloneNode(true);
             
             modalInstance.querySelector('#product-detail-img').src = product.imageUrl;
@@ -824,14 +846,16 @@
         }
 
         function createRipple(event) {
-            const button = event.currentTarget;
+            const button = event.target.closest('.glowing-btn');
+            if (!button) return;
+
             const circle = document.createElement("span");
             const diameter = Math.max(button.clientWidth, button.clientHeight);
             const radius = diameter / 2;
 
             circle.style.width = circle.style.height = `${diameter}px`;
-            circle.style.left = `${event.clientX - button.offsetLeft - radius}px`;
-            circle.style.top = `${event.clientY - button.offsetTop - radius}px`;
+            circle.style.left = `${event.clientX - button.getBoundingClientRect().left - radius}px`;
+            circle.style.top = `${event.clientY - button.getBoundingClientRect().top - radius}px`;
             circle.classList.add("ripple");
             
             const ripple = button.getElementsByClassName("ripple")[0];
@@ -866,5 +890,4 @@
 
     </script>
 </body>
-
 </html>
