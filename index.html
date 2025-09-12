@@ -376,7 +376,7 @@
     <!-- Buy Now Modal -->
     <div id="buy-now-modal" class="modal">
         <div class="modal-content">
-            <button class="close-button" id="buy-modal-close-btn">&times;</button>
+            <button class="close-button">&times;</button>
             <div id="buy-now-content">
                 <!-- Step 1: User Info -->
                 <div id="user-info-step">
@@ -521,14 +521,19 @@ const firebaseConfig = {
         const userInfoStep = document.getElementById('user-info-step');
         const paymentStep = document.getElementById('payment-step');
         const confirmationStep = document.getElementById('confirmation-step');
-        const buyModalCloseBtn = document.getElementById('buy-modal-close-btn');
         
         // Modal-Funktionen
         const openModal = (id) => document.getElementById(id).classList.add('show');
         const closeModal = (id) => document.getElementById(id).classList.remove('show');
-        document.querySelectorAll('.modal .close-button:not(#buy-modal-close-btn)').forEach(btn => {
-            btn.addEventListener('click', () => btn.closest('.modal').classList.remove('show'));
-        });
+        
+        // Kaufablauf & Modal-Logik
+        function resetBuyNowModal() {
+            userInfoStep.classList.remove('hidden');
+            paymentStep.classList.add('hidden');
+            confirmationStep.classList.add('hidden');
+            document.getElementById('user-info-form').reset();
+            document.getElementById('verify-payment-form').reset();
+        }
 
         // Seiten-Navigation
         const showPage = (pageId) => {
@@ -572,18 +577,55 @@ const firebaseConfig = {
         // Authentifizierungs-Modal-Logik
         const authForm = document.getElementById('auth-form');
         const authError = document.getElementById('auth-error');
+        const authEmailInput = document.getElementById('auth-email');
+        const authPasswordInput = document.getElementById('auth-password');
+
         document.getElementById('login-btn').addEventListener('click', (e) => {
             e.preventDefault();
-            signInWithEmailAndPassword(auth, authForm.email.value, authForm.password.value)
+            authError.textContent = '';
+            const email = authEmailInput.value;
+            const password = authPasswordInput.value;
+            if (!email || !password) {
+                authError.textContent = 'Please enter both email and password.';
+                return;
+            }
+            signInWithEmailAndPassword(auth, email, password)
                 .then(() => { closeModal('auth-modal'); authForm.reset(); })
-                .catch(err => authError.textContent = err.message);
+                .catch(err => {
+                    switch (err.code) {
+                        case 'auth/user-not-found': authError.textContent = 'No user found with this email.'; break;
+                        case 'auth/wrong-password': authError.textContent = 'Incorrect password. Please try again.'; break;
+                        case 'auth/invalid-email': authError.textContent = 'The email address is not valid.'; break;
+                        default: authError.textContent = 'An error occurred. Please try again later.';
+                    }
+                });
         });
+
         document.getElementById('signup-btn').addEventListener('click', (e) => {
             e.preventDefault();
-            createUserWithEmailAndPassword(auth, authForm.email.value, authForm.password.value)
+            authError.textContent = '';
+            const email = authEmailInput.value;
+            const password = authPasswordInput.value;
+            if (!email || !password) {
+                authError.textContent = 'Please enter both email and password.';
+                return;
+            }
+            if (password.length < 6) {
+                authError.textContent = 'Password should be at least 6 characters.';
+                return;
+            }
+            createUserWithEmailAndPassword(auth, email, password)
                 .then(() => { closeModal('auth-modal'); authForm.reset(); })
-                .catch(err => authError.textContent = err.message);
+                .catch(err => {
+                     switch (err.code) {
+                        case 'auth/email-already-in-use': authError.textContent = 'This email address is already in use.'; break;
+                        case 'auth/invalid-email': authError.textContent = 'The email address is not valid.'; break;
+                        case 'auth/weak-password': authError.textContent = 'The password is too weak.'; break;
+                        default: authError.textContent = 'An error occurred. Please try again later.';
+                    }
+                });
         });
+
 
         // Logout
         document.getElementById('logout-menu-btn').addEventListener('click', () => {
@@ -639,8 +681,9 @@ const firebaseConfig = {
             renderProducts(filteredProducts);
         });
         
-        // Produktdetail-Modal öffnen
+        // Globale Click-Handler (FIXED & IMPROVED)
         document.addEventListener('click', async (e) => {
+            // --- Handler für "View" Button ---
             if (e.target.classList.contains('view-btn')) {
                 const productId = e.target.dataset.id;
                 currentProduct = { id: productId, ...productsData[productId] };
@@ -667,27 +710,36 @@ const firebaseConfig = {
                 `;
                 openModal('product-detail-modal');
             }
+            
+            // --- Handler für Modal "Close" Buttons (Delegation) ---
+            if (e.target.classList.contains('close-button') && e.target.closest('.modal')) {
+                const modal = e.target.closest('.modal');
+                modal.classList.remove('show');
+                // Wenn es das Kauf-Modal war, setze es zurück
+                if(modal.id === 'buy-now-modal') {
+                    resetBuyNowModal();
+                }
+            }
+            
+            // --- Handler für "Copy" Button ---
+            if (e.target.classList.contains('copy-btn')) {
+                const targetId = e.target.dataset.target;
+                const textToCopy = document.getElementById(targetId).textContent;
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    const originalText = e.target.textContent;
+                    e.target.textContent = 'Copied!';
+                    setTimeout(() => { e.target.textContent = originalText; }, 1500);
+                });
+            }
         });
 
-        // Kaufablauf & Modal-Logik
-        function resetBuyNowModal() {
-            userInfoStep.classList.remove('hidden');
-            paymentStep.classList.add('hidden');
-            confirmationStep.classList.add('hidden');
-            document.getElementById('user-info-form').reset();
-            document.getElementById('verify-payment-form').reset();
-        }
-
+        // Event handler for buttons inside the product detail modal
         document.getElementById('product-detail-modal').addEventListener('click', (e) => {
             if (e.target.id === 'bookmark-btn') toggleBookmark();
             if (e.target.id === 'buy-now-btn') {
                 resetBuyNowModal();
                 openModal('buy-now-modal');
             }
-        });
-        buyModalCloseBtn.addEventListener('click', () => {
-            closeModal('buy-now-modal');
-            resetBuyNowModal();
         });
 
         document.getElementById('user-info-form').addEventListener('submit', (e) => {
@@ -745,18 +797,6 @@ const firebaseConfig = {
         document.getElementById('confirmation-done-btn').addEventListener('click', () => {
             closeModal('buy-now-modal');
             closeModal('product-detail-modal');
-        });
-
-        document.addEventListener('click', function(event) {
-            if (event.target.classList.contains('copy-btn')) {
-                const targetId = event.target.dataset.target;
-                const textToCopy = document.getElementById(targetId).textContent;
-                navigator.clipboard.writeText(textToCopy).then(() => {
-                    const originalText = event.target.textContent;
-                    event.target.textContent = 'Copied!';
-                    setTimeout(() => { event.target.textContent = originalText; }, 1500);
-                });
-            }
         });
         
         async function toggleBookmark() {
